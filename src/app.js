@@ -4,14 +4,21 @@ import { randomUUID } from 'node:crypto';
 import { assessTutorTurn, assertGeminiReady, ProviderFailure } from './ai/gemini.js';
 import { audioTypes, transcribeClip } from './ai/transcribe.js';
 import { lesson } from './lesson.js';
+import { looksLikeContactInfo } from './privacy.js';
 import { createLimits } from './limits.js';
 import { newRun, publicRun, submitTurn, TurnFailure } from './tutor.js';
 
 const page = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+const assetUrls = {
+  '/styles.css': new URL('../public/styles.css', import.meta.url),
+  '/app.js': new URL('../public/app.js', import.meta.url),
+  '/guide.js': new URL('../public/guide.js', import.meta.url),
+  '/voice.js': new URL('../public/voice.js', import.meta.url),
+};
 const assets = new Map([
   ['/styles.css', 'text/css'], ['/app.js', 'text/javascript'],
   ['/guide.js', 'text/javascript'], ['/voice.js', 'text/javascript'],
-].map(([path, type]) => [path, { type, body: readFileSync(new URL('../public' + path, import.meta.url), 'utf8') }]));
+].map(([path, type]) => [path, { type, body: readFileSync(assetUrls[path], 'utf8') }]));
 const sessionTtl = 20 * 60 * 1000;
 const maxAudio = 1_000_000;
 const isUuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
@@ -59,6 +66,7 @@ export function createApp({
   let provider = 'configured';
   const publicHost = publicOrigin ? new URL(publicOrigin).host : null;
   const cookieName = publicOrigin ? '__Host-tdt_session' : 'tdt_session';
+  const voiceEnabled = env.ENABLE_VOICE_INPUT === '1';
   try {
     assertGeminiReady(env);
   } catch (error) {
@@ -68,13 +76,17 @@ export function createApp({
   const arrayMarkup = lesson.values.map((value, index) =>
     '<li aria-label="Index ' + index + ', value ' + value + '"><strong>' + value + '</strong><span>' + index + '</span></li>').join('');
   const html = page
+    .replace('<!-- VOICE_DISABLED -->', voiceEnabled ? '' : 'hidden')
     .replaceAll('<!-- ARRAY -->', arrayMarkup)
     .replaceAll('<!-- TARGET -->', String(lesson.target))
     .replace('<!-- TASKS -->', lesson.tasks.map((task) => '<li>' + task + '</li>').join(''));
 
+  const headers = voiceEnabled ? securityHeaders : { ...securityHeaders,
+    'Permissions-Policy': 'camera=(), microphone=(), on-device-speech-recognition=(), geolocation=()',
+  };
   return createServer(async (req, res) => {
     const send = (status, type, body, extra = {}) => {
-      res.writeHead(status, { ...securityHeaders, 'Content-Type': type + '; charset=utf-8', ...extra });
+      res.writeHead(status, { ...headers, 'Content-Type': type + '; charset=utf-8', ...extra });
       res.end(req.method === 'HEAD' ? undefined : body);
     };
     const json = (status, body, extra) => send(status, 'application/json', JSON.stringify(body), extra);
@@ -92,7 +104,7 @@ export function createApp({
     if (req.method === 'GET' || req.method === 'HEAD') {
       if (pathname === '/') return send(200, 'text/html', html);
       const asset = assets.get(pathname);
-      if (asset) return send(200, asset.type, asset.body);
+      if (asset) return send(200, asset.type, asset.body, { 'Cache-Control': 'public, max-age=300' });
       if (pathname === '/api/health') return json(200, { status: 'ok', phase: 6, provider });
     }
 
@@ -100,8 +112,12 @@ export function createApp({
     const supported = pathname === '/api/run' ? 'GET' : 'POST';
     if (req.method !== supported) return json(405, { error: 'Method not allowed.' }, { Allow: supported });
     const expectedOrigin = publicOrigin ?? 'http://' + requestHost;
-    if (req.headers['sec-fetch-site'] === 'cross-site' || (req.headers.origin && req.headers.origin !== expectedOrigin)) {
+    if (req.headers['sec-fetch-site'] === 'cross-site' ||
+        (req.method === 'POST' && req.headers.origin !== expectedOrigin)) {
       return json(403, { error: 'Open the tutor directly at its configured address.' });
+    }
+    if (pathname === '/api/transcribe' && !voiceEnabled) {
+      return json(403, { error: 'Voice input is disabled. Type your practice response instead.' });
     }
     const ip = req.socket.remoteAddress ?? 'local';
     const requestDelay = limits.request(ip);
@@ -138,7 +154,6 @@ export function createApp({
 
     try {
       if (pathname === '/api/transcribe') {
-        if (req.headers.origin !== expectedOrigin) throw new TurnFailure(403, 'Open the tutor directly to transcribe a clip.');
         if (session.run.outcome) throw new TurnFailure(409, 'Start a new run before recording a clip.');
         const mime = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
         if (!Object.hasOwn(audioTypes, mime)) throw new TurnFailure(415, 'This recording format is not supported.');
@@ -162,13 +177,18 @@ export function createApp({
       if (pathname === '/api/reset') {
         if (input.runId !== session.run.id) throw new TurnFailure(409, 'This run is already reset.');
         session.run = newRun();
-        session.inFlight?.abort();
+        const priorAssessment = session.inFlight;
+        session.inFlight = null;
+        priorAssessment?.abort();
         return json(200, { run: publicRun(session.run), provider });
       }
       if (!isUuid(input.requestId) || !['submit', 'reveal'].includes(input.action) ||
           !Number.isInteger(input.baseTurn) || input.baseTurn < 0 || input.baseTurn > 3 ||
           typeof input.answer !== 'string' || input.answer.length > 4_000) {
         throw new TurnFailure(400, 'Provide a valid attempt of no more than 4,000 characters.');
+      }
+      if (input.action === 'submit' && looksLikeContactInfo(input.answer)) {
+        throw new TurnFailure(422, 'Remove the email address or phone number before sending. Your draft was kept.');
       }
       const limitedAssess = (answer, context) => {
         const assessDelay = limits.assessment(ip, cookie);
@@ -191,3 +211,6 @@ export function createApp({
     }
   });
 }
+
+const configuredOrigin = process.env.PUBLIC_ORIGIN?.trim() || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : null);
+export default createApp({ publicOrigin: configuredOrigin });

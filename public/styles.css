@@ -198,3 +198,8 @@ main { margin-top: 1rem; }
   .chat-shell { min-height: 0; }
   .chat-composer { padding-inline: 0.75rem; }
 }
+
+.run-evidence { margin: .85rem 0; padding: .7rem .85rem; border: 1px solid #d9cbed; border-radius: .7rem; }
+.run-evidence summary { cursor: pointer; font-weight: 650; }
+.run-evidence ol { padding-inline-start: 1.2rem; margin: .5rem 0 .15rem; }
+.run-evidence li + li { margin-top: .35rem; }

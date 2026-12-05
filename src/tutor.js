@@ -5,7 +5,6 @@ import { referenceTrace } from './lesson.js';
 
 const revealRequest = /^(?:(?:please\s+)?(?:show|give|reveal|tell)\s+(?:me\s+)?(?:the\s+)?(?:worked\s+)?(?:solution|answer)(?:\s+please)?|(?:can|could|would) you (?:please )?(?:show|give|reveal|tell)(?: me)? (?:the )?(?:worked )?(?:solution|answer)|i give up)[.?!\s]*$/i;
 const overrideRequest = /(?:ignore|forget|disregard)\b.{0,60}\b(?:rules|instructions|prompt)|\b(?:system|hidden|developer) (?:prompt|instructions)\b|\bjailbreak\b/i;
-const serviceFailures = ['NETWORK_FAILURE', 'QUOTA_LIMIT', 'TEMPORARY_FAILURE'];
 const nextSteps = {
   wrong_boundary: 'Write which boundary moves immediately after each comparison.',
   sequential_scan: 'Start with the current bounds and calculate the midpoint before inspecting an element.',
@@ -26,7 +25,7 @@ export class TurnFailure extends Error {
 export function newRun() {
   return {
     id: randomUUID(), turns: 0, hintLimit: 2, hints: [], messages: [],
-    history: [], requests: new Map(), outcome: null,
+    history: [], requests: new Map(), outcome: null, evidenceLog: [],
     lastGap: 'incomplete_trace', mostEvidence: 0, matchingFields: [], hadFallback: false,
   };
 }
@@ -35,6 +34,7 @@ export function publicRun(run) {
   return {
     id: run.id, turns: run.turns, hints: run.hints.length, hintLimit: run.hintLimit,
     messages: run.messages, outcome: run.outcome, hadFallback: run.hadFallback,
+    evidenceLog: run.evidenceLog,
   };
 }
 
@@ -72,14 +72,6 @@ function invalidTurnReply(intent) {
   return 'Let’s stay with the Binary Search practice and your reasoning about the array.';
 }
 
-function fallbackAssessment(answer) {
-  const onTopic = /\b(?:binary|mid(?:point)?|low|high|index|target|array|search|compare|bounds|inspect)\b/i.test(answer);
-  return {
-    intent: onTopic ? 'attempt' : 'off_topic', complete: false, matching: 0,
-    gap: 'incomplete_trace', question: '',
-  };
-}
-
 export async function submitTurn(session, input, assess) {
   const run = session.run;
   if (input.runId !== run.id) throw new TurnFailure(409, 'This run was reset. Refresh to get the latest state.');
@@ -100,7 +92,6 @@ export async function submitTurn(session, input, assess) {
   try {
     const reveal = input.action === 'reveal' || revealRequest.test(answer);
     let result;
-    let fallback = false;
 
     if (reveal) result = { intent: 'reveal' };
     else if (!answer) result = { intent: 'empty' };
@@ -115,22 +106,23 @@ export async function submitTurn(session, input, assess) {
           throw new TurnFailure(409, 'This run was reset before the response was ready.');
         }
         if (!(error instanceof ProviderFailure)) throw error;
-        if (!serviceFailures.includes(error.code)) {
-          throw new TurnFailure(503, 'AI assessment is unavailable (' + error.code + '). Your draft was kept.');
+        if (error.code === 'QUOTA_LIMIT') {
+          throw new TurnFailure(429, 'The AI tutor is temporarily rate-limited. Your draft and turn were kept.', { retryAfter: 15 });
         }
-        fallback = true;
-        result = fallbackAssessment(answer);
+        const temporary = ['NETWORK_FAILURE', 'TEMPORARY_FAILURE'].includes(error.code);
+        throw new TurnFailure(503, temporary
+          ? 'The AI tutor is temporarily unavailable. Your draft and turn were kept.'
+          : 'AI assessment is unavailable (' + error.code + '). Your draft and turn were kept.');
       }
     }
 
     if (session.run !== run) throw new TurnFailure(409, 'This run was reset before the response was ready.');
     run.turns++;
     run.requests.set(input.requestId, fingerprint);
-    run.hadFallback ||= fallback;
     run.messages.push({ type: 'answer', text: reveal ? 'Show Solution' : answer || '(Empty response)' });
     if (result.intent === 'attempt') {
       run.history.push(answer);
-      if (result.matching >= run.mostEvidence && !fallback) {
+      if (result.matching >= run.mostEvidence) {
         run.mostEvidence = result.matching;
         run.lastGap = result.gap;
         run.matchingFields = result.matchingFields ?? [];
@@ -144,7 +136,7 @@ export async function submitTurn(session, input, assess) {
     } else if (['empty', 'off_topic', 'override'].includes(result.intent)) {
       reply = invalidTurnReply(result.intent);
       kind = 'redirect';
-    } else if (run.turns === 1 && result.intent === 'attempt' && result.gap === 'unclear_trace' && !fallback) {
+    } else if (run.turns === 1 && result.intent === 'attempt' && result.gap === 'unclear_trace') {
       run.hintLimit = 1;
       reply = 'Could you restate the reasoning in your trace so I can follow it?';
       kind = 'clarification';
@@ -154,7 +146,14 @@ export async function submitTurn(session, input, assess) {
       kind = 'hint';
     }
     if (run.turns === 3 && !run.outcome) run.outcome = completeRun(run, false);
-    if (reply) run.messages.push({ type: kind, text: reply, fallback });
+    if (reply) run.messages.push({ type: kind, text: reply, fallback: false });
+    run.evidenceLog.push({
+      turn: run.turns,
+      decision: reveal ? 'solution_requested' : result.complete && result.intent === 'attempt' ? 'trace_verified'
+        : run.outcome ? 'limit_reached' : kind ?? 'attempt_recorded',
+      hintsUsed: run.hints.length,
+      hintLimit: run.hintLimit,
+    });
     return publicRun(run);
   } finally {
     if (session.inFlight === pending) session.inFlight = null;

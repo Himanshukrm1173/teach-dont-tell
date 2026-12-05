@@ -81,7 +81,7 @@ test('local HTTP preview serves the card without exposing private source', async
   assert.match(html, /<details class="history" id="run-history">/);
   assert.equal(html.match(/<ol class="checkpoint-list">([\s\S]*?)<\/ol>/)?.[1].match(/<li>/g)?.length, 5);
   assert.match(html, /id="practice"[^>]* hidden/);
-  assert.match(res.headers.get('permissions-policy'), /microphone=\(self\)/);
+  assert.match(res.headers.get('permissions-policy'), /microphone=\(\)/);
   assert.doesNotMatch(html, /target found at index|referenceTrace|GEMINI_API_KEY/);
   const health = await fetch(base + '/api/health');
   assert.deepEqual(await health.json(), { status: 'ok', phase: 6, provider: 'KEY_MISSING' });

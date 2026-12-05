@@ -27,12 +27,13 @@ async function localClient(t, assess, limits) {
     run,
     async post(route, fields, headers = {}) {
       const res = await fetch(base + route, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, ...headers },
+        method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: base, ...headers },
         body: JSON.stringify(fields),
       });
       return { status: res.status, retryAfter: res.headers.get('retry-after'), ...(await res.json()) };
     },
     base,
+    async state() { return (await (await fetch(base + '/api/run', { headers: { Cookie: cookie } })).json()).run; },
   };
 }
 
@@ -164,16 +165,16 @@ test('neutral Turn 1 clarification leaves one hint and final empty response clos
   assert.equal(calls, 2);
 });
 
-test('setup failure preserves the turn while service outage gets labelled limited fallback', async (t) => {
+test('setup failure and service outage both preserve the turn', async (t) => {
   let code = 'FREE_TIER_UNCONFIRMED';
   const client = await localClient(t, async () => { throw new ProviderFailure(code, 'fixture'); });
   const input = attempt(client.run, 'I check the midpoint.');
   assert.equal((await client.post('/api/turn', input)).status, 503);
   code = 'TEMPORARY_FAILURE';
   const next = await client.post('/api/turn', input);
-  assert.equal(next.run.turns, 1);
-  assert.equal(next.run.hadFallback, true);
-  assert.equal(next.run.messages.at(-1).fallback, true);
+  assert.equal(next.status, 503);
+  assert.match(next.error, /draft and turn were kept/);
+  assert.equal((await client.state()).turns, 0);
 });
 
 test('regression: repeating the final index quote cannot ground an entire fabricated trace', () => {

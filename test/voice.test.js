@@ -55,7 +55,7 @@ test('recorded audio uploads only on approval and edits the draft', async (t) =>
 });
 
 test('the audio route returns a transcript without consuming a tutor turn', async (t) => {
-  const app = createApp({ transcribe: async (clip, mime) => {
+  const app = createApp({ env: { ENABLE_VOICE_INPUT: '1' }, transcribe: async (clip, mime) => {
     assert.equal(mime, 'audio/webm');
     assert.equal(clip.length, 5);
     return 'Compare the midpoint.';

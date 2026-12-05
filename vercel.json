@@ -1,0 +1,1 @@
+{"framework":"node","functions":{"src/app.js":{"includeFiles":"public/**"}}}

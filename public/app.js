@@ -255,6 +255,28 @@ function showOutcome(result) {
   outcome.hidden = false;
 }
 
+const evidenceLabels = Object.freeze({
+  clarification: 'Clarification requested',
+  hint: 'Hint given',
+  redirect: 'Redirected to the exercise',
+  trace_verified: 'Trace verified',
+  solution_requested: 'Solution requested',
+  limit_reached: 'Turn limit reached',
+  attempt_recorded: 'Attempt recorded',
+});
+
+function renderEvidence(run) {
+  const list = byId('evidence-events');
+  const events = run.evidenceLog ?? [];
+  if (list.dataset.run === run.id && list.childElementCount === events.length) return;
+  list.dataset.run = run.id;
+  list.replaceChildren(...events.map((event) =>
+    element('li', 'Turn ' + event.turn + ': ' + (evidenceLabels[event.decision] ?? 'Attempt recorded') +
+      ' · ' + event.hintsUsed + '/' + event.hintLimit + ' hints used')
+  ));
+  byId('evidence-empty').hidden = events.length > 0;
+}
+
 function render() {
   const run = state?.run;
   answer.readOnly = pending;
@@ -266,6 +288,7 @@ function render() {
   submit.textContent = pending ? 'Thinking…' : hasHint ? 'Try again' : 'Send trace';
   form.setAttribute('aria-busy', String(pending));
   if (!run) return;
+  renderEvidence(run);
 
   const progress = byId('progress');
   const copy = run.turns + ' of 3 turns used · ' + run.hints + ' of ' + run.hintLimit + ' hints used';
@@ -340,6 +363,13 @@ async function sendTurn(action) {
     answer.focus();
   }
 }
+
+answer.addEventListener('keydown', (event) => {
+  if (event.isComposing || event.repeat || event.key !== 'Enter' ||
+      !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || submit.disabled) return;
+  event.preventDefault();
+  form.requestSubmit(submit);
+});
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();

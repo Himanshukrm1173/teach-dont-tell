@@ -64,20 +64,28 @@
           </div>
           <div class="turn-track" id="turn-track" aria-hidden="true"><span></span><span></span><span></span></div>
           <p id="provider-note" class="notice" role="status" hidden></p>
-          <ol id="messages" class="messages" aria-label="Conversation" aria-live="polite"></ol>
+          <div role="log" aria-label="Tutor conversation" aria-relevant="additions" aria-atomic="false">
+            <ol id="messages" class="messages"></ol>
+          </div>
           <p id="chat-opening" class="chat-opening">Tell me which element you’d inspect first and why, or send your full trace.</p>
           <section id="outcome" class="outcome" aria-labelledby="outcome-label" hidden></section>
           <p id="error" class="error" role="alert" hidden></p>
+          <details class="run-evidence" id="run-evidence">
+            <summary>Run evidence</summary>
+            <p class="small">Server decisions for this run. This panel does not include your answer or reveal extra hints.</p>
+            <p class="small" id="evidence-empty">No submitted turns yet.</p>
+            <ol id="evidence-events"></ol>
+          </details>
         </section>
           <form id="attempt-form" class="chat-composer">
             <label for="answer">Your search trace</label>
-            <textarea id="answer" maxlength="4000" rows="3" aria-describedby="answer-help" placeholder="Type your reasoning, or record a short clip…"></textarea>
-            <p class="small" id="answer-help">Review your draft before sending. Leave out personal details.</p>
+            <textarea id="answer" maxlength="4000" rows="3" aria-describedby="answer-help" placeholder="Type your Binary Search reasoning…"></textarea>
+            <p class="small" id="answer-help">Your written answer is sent to Gemini for feedback. Use only practice data; leave out personal details. Submit with Ctrl+Enter or Command+Enter.</p>
             <div class="actions">
-              <button id="dictate" class="secondary" type="button" aria-describedby="voice-status">🎙 Record</button>
+              <button id="dictate" <!-- VOICE_DISABLED --> class="secondary" type="button" aria-describedby="voice-status">🎙 Record</button>
               <button id="transcribe-clip" class="secondary" type="button" hidden>Transcribe clip</button>
               <button id="discard-clip" class="text-button" type="button" hidden>Discard clip</button>
-              <button id="submit" class="primary" type="submit" disabled>Send trace</button>
+              <button id="submit" aria-keyshortcuts="Control+Enter Meta+Enter" class="primary" type="submit" disabled>Send trace</button>
               <button id="reveal" class="secondary" type="button" disabled hidden>Show Solution</button>
             </div>
             <p id="voice-status" class="small" role="status" hidden></p>
