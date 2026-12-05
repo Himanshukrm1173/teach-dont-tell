@@ -1,3 +1,4 @@
+import { installVisualLab } from './visual-lab.js?v=1';
 import { installDiagnostic, questions } from './diagnostic.js?v=7';
 import { createGuide, searchSketch } from './guide.js?v=7';
 import { readAloud, setupRecording, stopReading } from './voice.js?v=7';
@@ -457,6 +458,7 @@ reset.addEventListener('click', async () => {
     guide.reset(true);
   }
 });
+installVisualLab({ request: (data) => api('/api/visual-explain', data) });
 guide.reset();
 let learningStart = () => {};
 const plan = byId('learning-plan');

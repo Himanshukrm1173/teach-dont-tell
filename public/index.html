@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Teach, Don’t Tell</title>
-    <link rel="stylesheet" href="/styles.css?v=7">
-    <script src="/app.js?v=7" type="module"></script>
+    <link rel="stylesheet" href="/styles.css?v=8">
+    <script src="/app.js?v=8" type="module"></script>
   </head>
   <body>
     <main>
@@ -16,7 +16,7 @@
           <div><h1>Teach, Don’t Tell</h1><p>Binary Search workspace</p></div>
         </div>
         <nav class="lesson-links" id="lesson-nav" hidden aria-label="Lesson sections">
-          <a href="#visual-panel">Visualizer</a>
+          <a href="#visual-lab" id="lab-link">Animated visualizer</a>
           <a href="#checkpoints">Checkpoints</a>
           <a href="#coding-help" id="coding-link">Ask coding question</a>
           <a href="#run-history" id="history-link" aria-controls="run-history">Run history <span id="history-count">0</span></a>
@@ -33,6 +33,7 @@
         <ol class="array" role="list" aria-label="Array values and zero-based indexes"><!-- ARRAY --></ol>
       </aside>
       <section class="diagnostic" id="diagnostic" aria-labelledby="diagnostic-title">
+        <div class="diagnostic-orbit" aria-hidden="true"><span></span><span></span><span></span><b></b></div>
         <p class="eyebrow">Binary Search · Skills check</p>
         <p id="diagnostic-stage" class="small"></p>
         <progress id="diagnostic-progress" value="0" max="6" aria-label="Diagnostic question"></progress>
@@ -52,6 +53,21 @@
           <h3>What to include in your answer</h3>
           <ol class="tasks"><!-- TASKS --></ol>
           <p class="formula">Midpoint = floor((low + high) / 2)</p>
+          <details class="visual-lab" id="visual-lab">
+            <summary>Animated Binary Search Lab</summary>
+            <p class="small">Try a different array and watch the search range shrink. This won’t reveal your practice trace.</p>
+            <label for="lab-target">Demo target</label>
+            <select id="lab-target"></select>
+            <div id="lab-diagram" class="lab-diagram"></div>
+            <p id="lab-caption" class="small" aria-live="polite"></p>
+            <div class="actions">
+              <button id="lab-back" class="secondary" type="button">Previous step</button>
+              <button id="lab-next" class="primary" type="button">Next step</button>
+              <button id="lab-explain" class="secondary" type="button">Explain with Gemini</button>
+              <button id="lab-download" class="text-button" type="button">Save step image</button>
+            </div>
+            <p id="lab-explanation" class="small" role="status"></p>
+          </details>
         </section>
 
         <div id="learning" tabindex="-1" class="chat-shell">

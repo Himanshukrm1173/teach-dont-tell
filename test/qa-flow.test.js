@@ -34,3 +34,29 @@ test('coding questions use the active session without taking practice turns', as
   assert.deepEqual(after, before);
   assert.equal(asks, 1);
 });
+
+test('visual explanations send only the verified synthetic frame to the model', async (t) => {
+  const server = createApp({ ask: async (question, { activeAssessment }) => {
+    assert.equal(activeAssessment, true);
+    assert.match(question, /verified Binary Search diagram frame/);
+    assert.match(question, /"value":16/);
+    assert.match(question, /"kind":"left"/);
+    return { scope: 'coding', answer: 'Sixteen is above ten, so keep the left half.' };
+  } });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const res = await fetch(origin + '/api/run');
+  const cookie = res.headers.get('set-cookie').split(';')[0];
+  const explain = (data) => fetch(origin + '/api/visual-explain', {
+    method: 'POST', headers: { origin, cookie, 'content-type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  assert.equal((await explain({ target: 31, step: 0 })).status, 400);
+  assert.equal((await explain({ target: 10, step: 100 })).status, 400);
+  assert.deepEqual(await (await explain({ target: 10, step: 0 })).json(),
+    { scope: 'coding', answer: 'Sixteen is above ten, so keep the left half.' });
+  const run = await (await fetch(origin + '/api/run', { headers: { cookie } })).json();
+  assert.equal(run.run.turns, 0);
+});

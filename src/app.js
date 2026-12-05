@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { assessTutorTurn, assertGeminiReady, ProviderFailure } from './ai/gemini.js';
 import { answerCodingQuestion } from './ai/ask.js';
 import { audioTypes, transcribeClip, sarvamVoiceConfigured } from './ai/transcribe.js';
+import { DEMO_VALUES, DEMO_TARGETS, makeDemoTrace } from '../public/demo-trace.js';
 import { lesson } from './lesson.js';
 import { looksLikeContactInfo } from './privacy.js';
 import { createLimits } from './limits.js';
@@ -14,12 +15,14 @@ const assetUrls = {
   '/styles.css': new URL('../public/styles.css', import.meta.url),
   '/app.js': new URL('../public/app.js', import.meta.url),
   '/guide.js': new URL('../public/guide.js', import.meta.url),
+  '/visual-lab.js': new URL('../public/visual-lab.js', import.meta.url),
+  '/demo-trace.js': new URL('../public/demo-trace.js', import.meta.url),
   '/diagnostic.js': new URL('../public/diagnostic.js', import.meta.url),
   '/voice.js': new URL('../public/voice.js', import.meta.url),
 };
 const assets = new Map([
   ['/styles.css', 'text/css'], ['/app.js', 'text/javascript'],
-  ['/guide.js', 'text/javascript'], ['/voice.js', 'text/javascript'], ['/diagnostic.js', 'text/javascript'],
+  ['/guide.js', 'text/javascript'], ['/voice.js', 'text/javascript'], ['/diagnostic.js', 'text/javascript'], ['/visual-lab.js', 'text/javascript'], ['/demo-trace.js', 'text/javascript'],
 ].map(([path, type]) => [path, { type, body: readFileSync(assetUrls[path], 'utf8') }]));
 const sessionTtl = 20 * 60 * 1000;
 const maxAudio = 1_000_000;
@@ -69,7 +72,7 @@ export function createApp({
   let provider = 'configured';
   const publicHost = publicOrigin ? new URL(publicOrigin).host : null;
   const cookieName = publicOrigin ? '__Host-tdt_session' : 'tdt_session';
-  const voiceEnabled = env.ENABLE_VOICE_INPUT === '1' && sarvamVoiceConfigured(env);
+  const voiceEnabled = env.ENABLE_VOICE_INPUT !== '0' && sarvamVoiceConfigured(env);
   try {
     assertGeminiReady(env);
   } catch (error) {
@@ -111,7 +114,7 @@ export function createApp({
       if (pathname === '/api/health') return json(200, { status: 'ok', phase: 6, provider, voice: voiceEnabled ? 'sarvam' : 'disabled' });
     }
 
-    if (!['/api/run', '/api/turn', '/api/reset', '/api/transcribe', '/api/ask'].includes(pathname)) return send(404, 'text/plain', 'Not found');
+    if (!['/api/run', '/api/turn', '/api/reset', '/api/transcribe', '/api/ask', '/api/visual-explain'].includes(pathname)) return send(404, 'text/plain', 'Not found');
     const supported = pathname === '/api/run' ? 'GET' : 'POST';
     if (req.method !== supported) return json(405, { error: 'Method not allowed.' }, { Allow: supported });
     const expectedOrigin = publicOrigin ?? 'http://' + requestHost;
@@ -175,8 +178,19 @@ export function createApp({
       }
       const input = await requestBody(req);
       session.expires = now + sessionTtl;
-      if (pathname === '/api/ask') {
-        const question = typeof input?.question === 'string' ? input.question.trim() : '';
+      if (pathname === '/api/ask' || pathname === '/api/visual-explain') {
+        let question;
+        if (pathname === '/api/visual-explain') {
+          if (!DEMO_TARGETS.includes(input?.target) || !Number.isInteger(input?.step) || input.step < 0) {
+            throw new TurnFailure(400, 'Choose a valid visualizer step.');
+          }
+          const frame = makeDemoTrace(input.target)[input.step];
+          if (!frame) throw new TurnFailure(400, 'Choose a valid visualizer step.');
+          question = 'Explain only this verified Binary Search diagram frame in two short beginner-friendly sentences. ' +
+            'Do not add any unprovided bounds or indexes: sorted example ' + JSON.stringify(DEMO_VALUES) +
+            ', goal value ' + input.target + ', frame ' + JSON.stringify(frame) +
+            '. If kind is left or right, that is the side kept, not the side dropped.';
+        } else question = typeof input?.question === 'string' ? input.question.trim() : '';
         if (!question || question.length > 1_500) throw new TurnFailure(400, 'Enter a coding question of up to 1,500 characters.');
         if (looksLikeContactInfo(question)) throw new TurnFailure(422, 'Remove contact information before sending.');
         const delay = limits.assessment(ip, cookie);
