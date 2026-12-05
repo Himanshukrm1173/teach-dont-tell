@@ -14,7 +14,7 @@ const origin = 'https://tutor.example';
 async function harness(t, responses = [], { voice = false } = {}) {
   let assessments = 0;
   const server = createApp({ publicOrigin: origin,
-    env: { ENABLE_VOICE_INPUT: voice ? '1' : '0', GEMINI_API_KEY: 'synthetic-test-key', GEMINI_FREE_TIER_CONFIRMED: '1' },
+    env: { ENABLE_VOICE_INPUT: voice ? '1' : '0', SARVAM_API_KEY: voice ? 'sarvam-test-fixture' : '', GEMINI_API_KEY: 'synthetic-test-key', GEMINI_FREE_TIER_CONFIRMED: '1' },
     assess: async () => {
       const next = responses[assessments++];
       if (next instanceof Error) throw next;

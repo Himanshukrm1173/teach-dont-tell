@@ -1,5 +1,6 @@
-import { createGuide, searchSketch } from './guide.js';
-import { readAloud, setupRecording, stopReading } from './voice.js';
+import { installDiagnostic, questions } from './diagnostic.js?v=7';
+import { createGuide, searchSketch } from './guide.js?v=7';
+import { readAloud, setupRecording, stopReading } from './voice.js?v=7';
 
 const byId = (id) => document.getElementById(id);
 const form = byId('attempt-form');
@@ -110,7 +111,12 @@ function placeVisual() {
 
 wideLayout.addEventListener('change', placeVisual);
 
-const guide = createGuide({ onPractice: openPractice, readAloud, stopReading, setVisual });
+const guide = createGuide({ onPractice: openPractice, onCheckpoint: () => {
+  recording.cancel();
+  guideSection.hidden = false;
+  practice.hidden = true;
+  reveal.hidden = true;
+}, readAloud, stopReading, setVisual });
 
 function control(label, handler, className = 'secondary') {
   const button = element('button', label);
@@ -289,6 +295,8 @@ function render() {
   form.setAttribute('aria-busy', String(pending));
   if (!run) return;
   renderEvidence(run);
+  byId('coding-submit').disabled = asking;
+  if (run.evidenceLog?.some((event) => event.decision === 'trace_verified')) guide.record([1, 3]);
 
   const progress = byId('progress');
   const copy = run.turns + ' of 3 turns used · ' + run.hints + ' of ' + run.hintLimit + ' hints used';
@@ -364,6 +372,68 @@ async function sendTurn(action) {
   }
 }
 
+const codingPanel = byId('coding-help');
+const codingInput = byId('coding-question');
+const codingSend = byId('coding-submit');
+const codingStatus = byId('coding-status');
+const codingMic = byId('coding-mic');
+const codingRecording = setupRecording({ mic: codingMic, transcribe: byId('coding-transcribe'),
+  discard: byId('coding-discard'), input: codingInput, status: byId('coding-voice-status') });
+codingPanel.addEventListener('toggle', () => {
+  if (!codingPanel.open) codingRecording.cancel();
+});
+codingMic.addEventListener('click', () => recording.cancel());
+dictate.addEventListener('click', () => codingRecording.cancel());
+let asking = false;
+byId('coding-prompts').addEventListener('click', (event) => {
+  const item = event.target.closest('button');
+  if (!item || asking) return;
+  codingInput.value = item.textContent;
+  codingInput.focus();
+  if (state?.run) byId('coding-form').requestSubmit(codingSend);
+});
+byId('coding-link').addEventListener('click', () => {
+  codingPanel.open = true;
+  codingInput.focus({ preventScroll: true });
+});
+byId('coding-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!state?.run || asking) return;
+  const question = codingInput.value.trim();
+  if (!question) return;
+  asking = true;
+  codingRecording.cancel();
+  codingMic.disabled = true;
+  codingInput.readOnly = true;
+  codingSend.disabled = true;
+  codingStatus.textContent = 'Thinking…';
+  const log = byId('coding-messages');
+  const append = (title, content, type) => {
+    const row = element('li');
+    row.className = type;
+    row.append(element('strong', title), element('p', content));
+    log.append(row);
+  };
+  try {
+    const response = await api('/api/ask', { question });
+    append('You', question, 'answer');
+    append('Coding tutor', response.answer, 'hint');
+    while (log.children.length > 12) log.firstElementChild.remove();
+    codingInput.value = '';
+    codingStatus.textContent = '';
+  } catch (error) {
+    if (error.status === 409) {
+      try { state = await api('/api/run'); render(); } catch { /* Keep the draft. */ }
+    }
+    codingStatus.textContent = error.message;
+  } finally {
+    asking = false;
+    codingMic.disabled = false;
+    codingInput.readOnly = false;
+    codingSend.disabled = !state?.run;
+  }
+});
+
 answer.addEventListener('keydown', (event) => {
   if (event.isComposing || event.repeat || event.key !== 'Enter' ||
       !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || submit.disabled) return;
@@ -388,6 +458,28 @@ reset.addEventListener('click', async () => {
   }
 });
 guide.reset();
+let learningStart = () => {};
+const plan = byId('learning-plan');
+byId('plan-start').addEventListener('click', () => learningStart());
+installDiagnostic({ onResult: (result, focus) => {
+  plan.hidden = false;
+  byId('plan-title').textContent = result.level;
+  byId('plan-summary').textContent = result.score + ' of 6 correct. ' + (result.missed.length
+    ? 'Review these ideas first, then try the trace.' : 'Move straight to the trace, then try an unfamiliar example.');
+  byId('plan-gaps').replaceChildren(...result.missed.map(i => {
+    const idea = questions[i];
+    const row = element('li');
+    row.append(element('strong', idea.topic + ': '), document.createTextNode(idea.explanation));
+    return row;
+  }));
+  const firstConcept = result.missed.map(i => questions[i].slide).find(i => i !== undefined);
+  const button = byId('plan-start');
+  button.textContent = result.score <= 2 ? 'Start from the basics' : firstConcept !== undefined
+    ? 'Review my first gap' : result.missed.length ? 'Try the trace with these notes' : 'Start the trace challenge';
+  learningStart = result.score <= 2 ? () => guide.startAt(0) : firstConcept !== undefined
+    ? () => guide.startAt(firstConcept) : () => openPractice();
+  if (focus) byId('plan-title').focus();
+}});
 void update('/api/run').then((loaded) => {
   if (loaded && state.run.turns > 0) openPractice(false);
 });

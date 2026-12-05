@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Teach, Don’t Tell</title>
-    <link rel="stylesheet" href="/styles.css">
-    <script src="/app.js" type="module"></script>
+    <link rel="stylesheet" href="/styles.css?v=7">
+    <script src="/app.js?v=7" type="module"></script>
   </head>
   <body>
     <main>
@@ -15,9 +15,10 @@
           <span class="brand-mark" aria-hidden="true">T</span>
           <div><h1>Teach, Don’t Tell</h1><p>Binary Search workspace</p></div>
         </div>
-        <nav class="lesson-links" aria-label="Lesson sections">
+        <nav class="lesson-links" id="lesson-nav" hidden aria-label="Lesson sections">
           <a href="#visual-panel">Visualizer</a>
           <a href="#checkpoints">Checkpoints</a>
+          <a href="#coding-help" id="coding-link">Ask coding question</a>
           <a href="#run-history" id="history-link" aria-controls="run-history">Run history <span id="history-count">0</span></a>
         </nav>
       </header>
@@ -31,7 +32,15 @@
         <p><strong>Target <!-- TARGET --></strong><span>Zero-based indexes</span></p>
         <ol class="array" role="list" aria-label="Array values and zero-based indexes"><!-- ARRAY --></ol>
       </aside>
-      <div class="workspace">
+      <section class="diagnostic" id="diagnostic" aria-labelledby="diagnostic-title">
+        <p class="eyebrow">Binary Search · Skills check</p>
+        <p id="diagnostic-stage" class="small"></p>
+        <progress id="diagnostic-progress" value="0" max="6" aria-label="Diagnostic question"></progress>
+        <h2 id="diagnostic-title" tabindex="-1">How much Binary Search do you know?</h2>
+        <p class="small">Six quick questions. Your answers choose what you’ll review first. This is not your practice score.</p>
+        <div id="diagnostic-body"></div>
+      </section>
+      <div class="workspace" id="workspace" hidden>
         <section class="concept" aria-labelledby="problem">
           <h2 id="problem">Practice problem</h2>
           <div class="desktop-context">
@@ -47,11 +56,22 @@
 
         <div id="learning" tabindex="-1" class="chat-shell">
         <div class="chat-top"><span class="tutor-avatar" aria-hidden="true">T</span><div><strong>Binary Search tutor</strong><p>Learn · Check · Practice</p></div></div>
+        <section class="learning-plan" id="learning-plan" aria-labelledby="plan-title" hidden>
+          <p class="eyebrow">Your learning plan</p>
+          <h2 id="plan-title" tabindex="-1"></h2>
+          <p id="plan-summary"></p>
+          <ul id="plan-gaps"></ul>
+          <div class="actions">
+            <button class="primary" id="plan-start" type="button">Start my lesson</button>
+            <button class="text-button" id="retake-diagnostic" type="button">Retake skills check</button>
+          </div>
+        </section>
         <section class="tutor chat-panel" id="guide" aria-labelledby="guide-title">
           <p class="eyebrow" id="guide-stage"></p>
           <h2 id="guide-title" tabindex="-1">Hi! 👋 Let’s learn Binary Search</h2>
           <p id="guide-description"></p>
           <div id="guide-body"></div>
+          <button class="secondary" id="start-checkpoints" type="button">Check my understanding</button>
           <button class="text-button" id="skip-guide" type="button">Go straight to practice</button>
         </section>
         <section class="tutor chat-panel" id="practice" aria-labelledby="tutor-title" hidden>
@@ -62,6 +82,7 @@
             </div>
             <button id="reset" class="secondary" type="button" disabled>Start New Run</button>
           </div>
+          <button class="secondary" id="resume-checkpoints" type="button">Continue checkpoints</button>
           <div class="turn-track" id="turn-track" aria-hidden="true"><span></span><span></span><span></span></div>
           <p id="provider-note" class="notice" role="status" hidden></p>
           <div role="log" aria-label="Tutor conversation" aria-relevant="additions" aria-atomic="false">
@@ -82,7 +103,7 @@
             <textarea id="answer" maxlength="4000" rows="3" aria-describedby="answer-help" placeholder="Type your Binary Search reasoning…"></textarea>
             <p class="small" id="answer-help">Your written answer is sent to Gemini for feedback. Use only practice data; leave out personal details. Submit with Ctrl+Enter or Command+Enter.</p>
             <div class="actions">
-              <button id="dictate" <!-- VOICE_DISABLED --> class="secondary" type="button" aria-describedby="voice-status">🎙 Record</button>
+              <button id="dictate" <!-- VOICE_DISABLED --> class="secondary" type="button" aria-describedby="voice-status">🎙 Record explanation</button>
               <button id="transcribe-clip" class="secondary" type="button" hidden>Transcribe clip</button>
               <button id="discard-clip" class="text-button" type="button" hidden>Discard clip</button>
               <button id="submit" aria-keyshortcuts="Control+Enter Meta+Enter" class="primary" type="submit" disabled>Send trace</button>
@@ -90,6 +111,28 @@
             </div>
             <p id="voice-status" class="small" role="status" hidden></p>
           </form>
+          <details class="coding-help" id="coding-help">
+            <summary>Ask a coding question</summary>
+            <p class="small">Ask about Binary Search, programming, or debugging. This does not use a practice turn. The tutor won’t give away the active exercise.</p>
+            <div id="coding-prompts" class="actions" aria-label="Suggested Binary Search questions">
+              <button class="secondary" type="button">Why Binary Search instead of Linear Search?</button>
+              <button class="secondary" type="button">What are its time and space complexities?</button>
+              <button class="secondary" type="button">How do I divide the search range?</button>
+            </div>
+            <ol id="coding-messages" class="messages" role="log" aria-label="Coding Q&amp;A"></ol>
+            <form id="coding-form">
+              <label for="coding-question">Your coding question</label>
+              <textarea id="coding-question" maxlength="1500" rows="2" placeholder="For example: Why does Binary Search take O(log n)?" required></textarea>
+              <div class="actions">
+                <button id="coding-mic" <!-- VOICE_DISABLED --> class="secondary" type="button" aria-describedby="coding-voice-status">Record question</button>
+                <button id="coding-transcribe" class="secondary" type="button" hidden>Transcribe clip</button>
+                <button id="coding-discard" class="text-button" type="button" hidden>Discard clip</button>
+                <button id="coding-submit" class="primary" type="submit" disabled>Ask tutor</button>
+              </div>
+              <p id="coding-voice-status" class="small" role="status" hidden></p>
+              <p class="small" id="coding-status" role="status"></p>
+            </form>
+          </details>
         </div>
         <section class="checkpoints" id="checkpoints" aria-labelledby="checkpoint-title" tabindex="-1">
           <h2 id="checkpoint-title">Five learning checkpoints</h2>

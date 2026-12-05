@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { assessTutorTurn, assertGeminiReady, ProviderFailure } from './ai/gemini.js';
-import { audioTypes, transcribeClip } from './ai/transcribe.js';
+import { answerCodingQuestion } from './ai/ask.js';
+import { audioTypes, transcribeClip, sarvamVoiceConfigured } from './ai/transcribe.js';
 import { lesson } from './lesson.js';
 import { looksLikeContactInfo } from './privacy.js';
 import { createLimits } from './limits.js';
@@ -13,11 +14,12 @@ const assetUrls = {
   '/styles.css': new URL('../public/styles.css', import.meta.url),
   '/app.js': new URL('../public/app.js', import.meta.url),
   '/guide.js': new URL('../public/guide.js', import.meta.url),
+  '/diagnostic.js': new URL('../public/diagnostic.js', import.meta.url),
   '/voice.js': new URL('../public/voice.js', import.meta.url),
 };
 const assets = new Map([
   ['/styles.css', 'text/css'], ['/app.js', 'text/javascript'],
-  ['/guide.js', 'text/javascript'], ['/voice.js', 'text/javascript'],
+  ['/guide.js', 'text/javascript'], ['/voice.js', 'text/javascript'], ['/diagnostic.js', 'text/javascript'],
 ].map(([path, type]) => [path, { type, body: readFileSync(assetUrls[path], 'utf8') }]));
 const sessionTtl = 20 * 60 * 1000;
 const maxAudio = 1_000_000;
@@ -57,6 +59,7 @@ async function requestBody(req) {
 export function createApp({
   env = process.env,
   assess = (answer, context) => assessTutorTurn(answer, { env, ...context }),
+  ask = (question, context) => answerCodingQuestion(question, { env, ...context }),
   transcribe = (audio, mimeType, signal) => transcribeClip(audio, mimeType, { env, signal }),
   limits = createLimits(),
   publicOrigin = null,
@@ -66,7 +69,7 @@ export function createApp({
   let provider = 'configured';
   const publicHost = publicOrigin ? new URL(publicOrigin).host : null;
   const cookieName = publicOrigin ? '__Host-tdt_session' : 'tdt_session';
-  const voiceEnabled = env.ENABLE_VOICE_INPUT === '1';
+  const voiceEnabled = env.ENABLE_VOICE_INPUT === '1' && sarvamVoiceConfigured(env);
   try {
     assertGeminiReady(env);
   } catch (error) {
@@ -76,7 +79,7 @@ export function createApp({
   const arrayMarkup = lesson.values.map((value, index) =>
     '<li aria-label="Index ' + index + ', value ' + value + '"><strong>' + value + '</strong><span>' + index + '</span></li>').join('');
   const html = page
-    .replace('<!-- VOICE_DISABLED -->', voiceEnabled ? '' : 'hidden')
+    .replaceAll('<!-- VOICE_DISABLED -->', voiceEnabled ? '' : 'hidden')
     .replaceAll('<!-- ARRAY -->', arrayMarkup)
     .replaceAll('<!-- TARGET -->', String(lesson.target))
     .replace('<!-- TASKS -->', lesson.tasks.map((task) => '<li>' + task + '</li>').join(''));
@@ -105,10 +108,10 @@ export function createApp({
       if (pathname === '/') return send(200, 'text/html', html);
       const asset = assets.get(pathname);
       if (asset) return send(200, asset.type, asset.body, { 'Cache-Control': 'public, max-age=300' });
-      if (pathname === '/api/health') return json(200, { status: 'ok', phase: 6, provider });
+      if (pathname === '/api/health') return json(200, { status: 'ok', phase: 6, provider, voice: voiceEnabled ? 'sarvam' : 'disabled' });
     }
 
-    if (!['/api/run', '/api/turn', '/api/reset', '/api/transcribe'].includes(pathname)) return send(404, 'text/plain', 'Not found');
+    if (!['/api/run', '/api/turn', '/api/reset', '/api/transcribe', '/api/ask'].includes(pathname)) return send(404, 'text/plain', 'Not found');
     const supported = pathname === '/api/run' ? 'GET' : 'POST';
     if (req.method !== supported) return json(405, { error: 'Method not allowed.' }, { Allow: supported });
     const expectedOrigin = publicOrigin ?? 'http://' + requestHost;
@@ -154,7 +157,6 @@ export function createApp({
 
     try {
       if (pathname === '/api/transcribe') {
-        if (session.run.outcome) throw new TurnFailure(409, 'Start a new run before recording a clip.');
         const mime = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
         if (!Object.hasOwn(audioTypes, mime)) throw new TurnFailure(415, 'This recording format is not supported.');
         const audio = await boundedBody(req, maxAudio);
@@ -173,6 +175,21 @@ export function createApp({
       }
       const input = await requestBody(req);
       session.expires = now + sessionTtl;
+      if (pathname === '/api/ask') {
+        const question = typeof input?.question === 'string' ? input.question.trim() : '';
+        if (!question || question.length > 1_500) throw new TurnFailure(400, 'Enter a coding question of up to 1,500 characters.');
+        if (looksLikeContactInfo(question)) throw new TurnFailure(422, 'Remove contact information before sending.');
+        const delay = limits.assessment(ip, cookie);
+        if (delay) return limited(delay);
+        const abort = new AbortController();
+        const closed = () => abort.abort();
+        res.once('close', closed);
+        try {
+          return json(200, await ask(question, { signal: abort.signal, activeAssessment: !session.run.outcome }));
+        } finally {
+          res.off('close', closed);
+        }
+      }
       if (!input || !isUuid(input.runId)) throw new TurnFailure(400, 'The run identifier is invalid.');
       if (pathname === '/api/reset') {
         if (input.runId !== session.run.id) throw new TurnFailure(409, 'This run is already reset.');
@@ -202,6 +219,9 @@ export function createApp({
       return json(200, { run: await submitTurn(session, input, limitedAssess), provider });
     } catch (error) {
       if (res.destroyed) return;
+      if (error instanceof ProviderFailure && ['INVALID_INPUT', 'CONTACT_INFO'].includes(error.code)) {
+        return json(error.code === 'CONTACT_INFO' ? 422 : 400, { error: error.message });
+      }
       if (error instanceof ProviderFailure) return json(error.code === 'QUOTA_LIMIT' ? 429 : 503, { error: error.message });
       if (error instanceof TurnFailure) {
         const extra = error.retryAfter ? { 'Retry-After': String(error.retryAfter) } : {};

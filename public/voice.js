@@ -22,7 +22,7 @@ export function readAloud(text, status) {
 }
 
 export function setupRecording({ mic, transcribe, discard, input, status }) {
-  const formats = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'];
+  const formats = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4'];
   let recording;
   let clip;
   let upload;
@@ -40,7 +40,7 @@ export function setupRecording({ mic, transcribe, discard, input, status }) {
     mic.setAttribute('aria-pressed', String(Boolean(recording)));
     transcribe.hidden = discard.hidden = !clip;
     transcribe.disabled = Boolean(upload);
-    transcribe.textContent = upload ? 'Transcribing…' : 'Transcribe clip';
+    transcribe.textContent = upload ? 'Transcribing…' : 'Transcribe with Sarvam';
   }
 
   function stopTracks(stream) {
@@ -81,13 +81,13 @@ export function setupRecording({ mic, transcribe, discard, input, status }) {
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+        audio: { channelCount: 1, sampleRate: { ideal: 16000 }, echoCancellation: true, noiseSuppression: true },
       });
       if (generation !== current) {
         stopTracks(stream);
         return;
       }
-      const mimeType = formats.find((format) => MediaRecorder.isTypeSupported(format));
+      const mimeType = formats.find((format) => MediaRecorder.isTypeSupported?.(format));
       if (!mimeType) throw new Error('This browser cannot record a supported audio format.');
       const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 });
       const chunks = [];
@@ -99,7 +99,7 @@ export function setupRecording({ mic, transcribe, discard, input, status }) {
         recording = undefined;
         const result = new Blob(chunks, { type: recorder.mimeType || mimeType });
         if (result.size > 0 && result.size <= 1000000) clip = result;
-        announce(clip ? 'Clip ready. Transcribe sends this recording to Gemini. Include only your practice answer, without personal details.' : 'No usable audio was captured. Try recording again.');
+        announce(clip ? 'Clip ready. Select Transcribe with Sarvam to send this recording to Sarvam AI. Include only your practice answer, without personal details.' : 'No usable audio was captured. Try recording again.');
         controls();
       };
       recorder.onerror = () => {
@@ -130,7 +130,7 @@ export function setupRecording({ mic, transcribe, discard, input, status }) {
     const controller = new AbortController();
     upload = controller;
     controls();
-    announce('Sending the clip for transcription…');
+    announce('Sending the clip to Sarvam AI for transcription…');
     try {
       const res = await fetch('/api/transcribe', {
         method: 'POST', signal: controller.signal, body: clip,
@@ -145,10 +145,18 @@ export function setupRecording({ mic, transcribe, discard, input, status }) {
       const start = input.selectionStart;
       const end = input.selectionEnd;
       const prefix = start > 0 && !/\s/.test(input.value[start - 1]) ? ' ' : '';
-      const remaining = input.maxLength - (input.value.length - (end - start));
-      input.setRangeText((prefix + data.transcript).slice(0, Math.max(0, remaining)), start, end, 'end');
+      const limit = input.maxLength > 0 ? input.maxLength : 4000;
+      const remaining = limit - (input.value.length - (end - start));
+      if (remaining <= prefix.length) {
+        announce('Your draft is full. Shorten it, then transcribe this clip again.');
+        return;
+      }
+      input.setRangeText((prefix + data.transcript).slice(0, remaining), start, end, 'end');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
       clip = undefined;
-      announce('Transcript added. Edit it before sending to the tutor.');
+      announce(remaining < prefix.length + data.transcript.length
+        ? 'Transcript shortened to fit the draft. Review and edit it before sending.'
+        : 'Transcript added. Edit it before sending to the tutor.');
       input.focus();
     } catch (error) {
       if (current === generation) announce(error.message + ' The clip is still available to retry.');

@@ -203,3 +203,20 @@ main { margin-top: 1rem; }
 .run-evidence summary { cursor: pointer; font-weight: 650; }
 .run-evidence ol { padding-inline-start: 1.2rem; margin: .5rem 0 .15rem; }
 .run-evidence li + li { margin-top: .35rem; }
+
+.coding-help { padding: 1rem; border-top: 1px solid var(--chat-border, #c8d4ca); }
+.coding-help summary { cursor: pointer; font-weight: 650; }
+.coding-help .messages p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.checkpoint-list .checkpoint-entry { text-align: left; justify-self: start; padding: 0; }
+#resume-checkpoints, #start-checkpoints { margin: .35rem .5rem .45rem 0; }
+
+#workspace[hidden], #lesson-nav[hidden], .diagnostic[hidden], .learning-plan[hidden] { display: none; }
+.diagnostic { max-width: 46rem; margin: clamp(1rem, 4vw, 3rem) auto; background: #fff; padding: clamp(1rem, 4vw, 2rem); border: 1px solid var(--chat-border); border-radius: 1rem; }
+.diagnostic progress { width: 100%; accent-color: var(--chat-accent); }
+.diagnostic fieldset { border: 0; padding: 0; margin: 1rem 0; }
+.diagnostic-option { display: flex; align-items: center; gap: .75rem; padding: .75rem; margin: .5rem 0; border: 1px solid var(--chat-border); border-radius: .65rem; cursor: pointer; }
+.diagnostic-option:has(input:checked) { border-color: var(--chat-accent); background: #f1ebff; }
+.diagnostic-option input { accent-color: var(--chat-accent); }
+.learning-plan { padding: 1rem; border-bottom: 1px solid var(--chat-border); }
+.learning-plan li { margin-block: .5rem; }
+#coding-prompts { margin: .6rem 0; }

@@ -139,7 +139,7 @@ export function searchSketch() {
   return { canvas, draw };
 }
 
-export function createGuide({ onPractice, readAloud, stopReading, setVisual }) {
+export function createGuide({ onPractice, onCheckpoint, readAloud, stopReading, setVisual }) {
   const section = document.getElementById('guide');
   const stage = document.getElementById('guide-stage');
   const title = document.getElementById('guide-title');
@@ -148,10 +148,25 @@ export function createGuide({ onPractice, readAloud, stopReading, setVisual }) {
   const skip = document.getElementById('skip-guide');
   const checkpoints = [...document.querySelectorAll('.checkpoint-list li')];
   const progress = document.getElementById('checkpoint-progress');
+  const key = 'teach-dont-tell.checkpoints.v2';
   const completed = new Set();
-  const marks = checkpoints.map((item) => {
+  try {
+    const checked = JSON.parse(sessionStorage.getItem(key));
+    if (Array.isArray(checked)) {
+      for (const id of checked) if (Number.isInteger(id) && id >= 0 && id < checks.length) completed.add(id);
+    }
+  } catch { /* Keep in-page progress if storage is unavailable. */ }
+  function record(ids) {
+    for (const id of ids) completed.add(id);
+    try { sessionStorage.setItem(key, JSON.stringify([...completed])); } catch { /* In-page progress still works. */ }
+    updateChecklist();
+  }
+  const firstUnfinished = () => checks.findIndex((_, i) => !completed.has(i));
+  const marks = checkpoints.map((item, i) => {
     const mark = node('span', '', 'checkpoint-mark');
     mark.setAttribute('aria-hidden', 'true');
+    const heading = item.querySelector('strong');
+    heading.replaceWith(button(heading.textContent, () => question(i), 'text-button checkpoint-entry'));
     item.prepend(mark);
     return mark;
   });
@@ -165,13 +180,13 @@ export function createGuide({ onPractice, readAloud, stopReading, setVisual }) {
     description.textContent = text;
     description.hidden = !text;
     body.replaceChildren();
+    document.getElementById('start-checkpoints').hidden = stageText !== 'Welcome to the lesson';
     if (focus) title.focus();
   }
 
   function reset(focus = false) {
     section.hidden = false;
     skip.hidden = false;
-    completed.clear();
     updateChecklist();
     screen('Welcome to the lesson', 'Hi! 👋 Let’s learn Binary Search', 'What do you already know? Pick a starting point. I’ll explain the five ideas with visuals, then we’ll check what you understood.', focus);
     const preview = node('div', '', 'lesson-diagram visual-preview');
@@ -213,34 +228,67 @@ export function createGuide({ onPractice, readAloud, stopReading, setVisual }) {
       item.dataset.done = String(done);
       marks[index].textContent = done ? '✓' : String(index + 1);
       marks[index].title = done ? 'Completed' : 'To do';
+      const entry = item.querySelector('.checkpoint-entry');
+      entry.setAttribute('aria-label', entry.textContent + (done ? ', completed' : ', not yet checked'));
     });
     progress.value = completed.size;
     document.getElementById('checkpoint-total').textContent = completed.size + ' of 5 checked';
   }
 
-  function question(index) {
+  function question(index = firstUnfinished()) {
+    onCheckpoint();
+    if (index === -1) {
+      screen('Checkpoints complete', 'Try a new example', 'Apply the method without a hint. Sorted list: [2, 7, 11, 16, 21]. Target: 10.');
+      const feedback = node('p', '', 'check-result');
+      feedback.setAttribute('role', 'status');
+      const choices = node('div', '', 'guide-choices');
+      for (const [choice, correct] of [['Found at index 1', false], ['Not found when low passes high', true], ['Found at index 2', false]]) {
+        choices.append(button(choice, () => {
+          feedback.textContent = correct ? 'Correct. No positions remain after the bounds cross.' : 'Try tracing the midpoint comparisons on this new list.';
+        }));
+      }
+      body.append(choices, feedback, button('Return to trace', onPractice, 'primary'));
+      return;
+    }
     const check = checks[index];
     screen('Checkpoint ' + (index + 1) + ' of ' + checks.length, check.prompt, '');
     const group = node('div', '', 'guide-choices');
     const feedback = node('p', '', 'check-result');
     feedback.setAttribute('role', 'status');
-    check.options.forEach((option, choice) => group.append(button(option, () => {
-      feedback.textContent = check.reason;
+    const verify = (choice) => {
       if (choice !== check.correct) {
-        feedback.textContent = 'Try again. ' + check.reason;
+        feedback.textContent = 'Not yet. Try another choice or review the visual lesson.';
         return;
       }
-      completed.add(index);
-      updateChecklist();
+      record([index]);
       feedback.textContent = '✓ Checkpoint complete. ' + check.reason;
-      for (const answer of group.children) answer.disabled = true;
-      const final = index === checks.length - 1;
-      const next = button(final ? 'Try the official trace' : 'Next checkpoint',
-        final ? onPractice : () => question(index + 1), 'primary');
+      group.querySelectorAll('button, select').forEach((control) => { control.disabled = true; });
+      const next = button(firstUnfinished() === -1 ? 'Try a new example' : 'Next unchecked checkpoint',
+        () => question(), 'primary');
       body.append(next);
       next.focus();
-    })));
-    body.append(group, feedback);
+    };
+    if (index === 0 || index === 3) {
+      const label = node('label', 'Choose your answer');
+      const select = node('select');
+      select.id = 'checkpoint-answer';
+      label.htmlFor = select.id;
+      const placeholder = node('option', 'Select one option');
+      placeholder.value = '';
+      select.append(placeholder);
+      check.options.forEach((option, i) => {
+        const row = node('option', option);
+        row.value = String(i);
+        select.append(row);
+      });
+      const submit = button('Check answer', () => verify(Number(select.value)), 'primary');
+      submit.disabled = true;
+      select.addEventListener('change', () => { submit.disabled = select.value === ''; });
+      group.append(label, select, submit);
+    } else {
+      check.options.forEach((option, choice) => group.append(button(option, () => verify(choice))));
+    }
+    body.append(group, feedback, button('Return to trace', onPractice));
   }
 
   function showSlide(index, welcome) {
@@ -286,7 +334,7 @@ export function createGuide({ onPractice, readAloud, stopReading, setVisual }) {
     actions.firstElementChild.disabled = step === 0;
     actions.append(button('Listen', () => readAloud(slide.title + '. ' + slide.explanation + ' ' + comparison.textContent, voiceStatus)));
     actions.append(step === slides.length - 1
-      ? button('Start the five checkpoints', () => question(0), 'primary')
+      ? button('Start the five checkpoints', () => question(), 'primary')
       : button('Next', () => showSlide(step + 1), 'primary'));
     diagram.prepend(node('h3', 'Binary Search visualizer'));
     setVisual(diagram);
@@ -294,5 +342,11 @@ export function createGuide({ onPractice, readAloud, stopReading, setVisual }) {
   }
 
   skip.addEventListener('click', onPractice);
-  return { reset };
+  document.getElementById('start-checkpoints').addEventListener('click', () => question());
+  document.getElementById('resume-checkpoints').addEventListener('click', () => question());
+  return { reset, record, startAt(index) {
+    onCheckpoint();
+    skip.hidden = false;
+    showSlide(index, 'This is the first concept to revisit from your skills check.');
+  } };
 }
