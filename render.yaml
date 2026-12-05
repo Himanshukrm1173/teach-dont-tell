@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: teach-dont-tell
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: HOST
+        value: 0.0.0.0
+      - key: PUBLIC_ORIGIN
+        value: https://teach-dont-tell.onrender.com
+      - key: GEMINI_FREE_TIER_CONFIRMED
+        value: 1
+      - key: GEMINI_API_KEY
+        sync: false
