@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Teach, Don’t Tell</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" type="module"></script>
+  </head>
+  <body>
+    <main>
+      <a class="skip-link" href="#learning">Skip to learning</a>
+      <header class="dashboard-header">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <div><h1>Teach, Don’t Tell</h1><p>Binary Search workspace</p></div>
+        </div>
+        <nav class="lesson-links" aria-label="Lesson sections">
+          <a href="#visual-panel">Visualizer</a>
+          <a href="#checkpoints">Checkpoints</a>
+          <a href="#run-history" id="history-link" aria-controls="run-history">Run history <span id="history-count">0</span></a>
+        </nav>
+      </header>
+      <details class="history" id="run-history">
+        <summary>Run history</summary>
+        <p class="small" id="history-empty">Completed runs will appear here for this tab.</p>
+        <ol id="history-items" class="history-items"></ol>
+        <button id="clear-history" class="text-button" type="button" hidden>Clear run history</button>
+      </details>
+      <aside class="mobile-context" aria-label="Practice context">
+        <p><strong>Target <!-- TARGET --></strong><span>Zero-based indexes</span></p>
+        <ol class="array" role="list" aria-label="Array values and zero-based indexes"><!-- ARRAY --></ol>
+      </aside>
+      <div class="workspace">
+        <section class="concept" aria-labelledby="problem">
+          <h2 id="problem">Practice problem</h2>
+          <div class="desktop-context">
+            <p class="target">Target <strong><!-- TARGET --></strong></p>
+            <ol class="array" role="list" aria-label="Array values and zero-based indexes"><!-- ARRAY --></ol>
+            <p class="small">Indexes start at zero.</p>
+          </div>
+          <section id="visual-panel" aria-label="Binary Search visualization" hidden></section>
+          <h3>What to include in your answer</h3>
+          <ol class="tasks"><!-- TASKS --></ol>
+          <p class="formula">Midpoint = floor((low + high) / 2)</p>
+        </section>
+
+        <div id="learning" tabindex="-1" class="chat-shell">
+        <div class="chat-top"><span class="tutor-avatar" aria-hidden="true">T</span><div><strong>Binary Search tutor</strong><p>Learn · Check · Practice</p></div></div>
+        <section class="tutor chat-panel" id="guide" aria-labelledby="guide-title">
+          <p class="eyebrow" id="guide-stage"></p>
+          <h2 id="guide-title" tabindex="-1">Hi! 👋 Let’s learn Binary Search</h2>
+          <p id="guide-description"></p>
+          <div id="guide-body"></div>
+          <button class="text-button" id="skip-guide" type="button">Go straight to practice</button>
+        </section>
+        <section class="tutor chat-panel" id="practice" aria-labelledby="tutor-title" hidden>
+          <div class="tutor-head">
+            <div>
+              <h2 id="tutor-title" tabindex="-1">Tutor chat</h2>
+              <p class="progress" id="progress" aria-live="polite">Opening your practice run…</p>
+            </div>
+            <button id="reset" class="secondary" type="button" disabled>Start New Run</button>
+          </div>
+          <div class="turn-track" id="turn-track" aria-hidden="true"><span></span><span></span><span></span></div>
+          <p id="provider-note" class="notice" role="status" hidden></p>
+          <ol id="messages" class="messages" aria-label="Conversation" aria-live="polite"></ol>
+          <p id="chat-opening" class="chat-opening">Tell me which element you’d inspect first and why, or send your full trace.</p>
+          <section id="outcome" class="outcome" aria-labelledby="outcome-label" hidden></section>
+          <p id="error" class="error" role="alert" hidden></p>
+        </section>
+          <form id="attempt-form" class="chat-composer">
+            <label for="answer">Your search trace</label>
+            <textarea id="answer" maxlength="4000" rows="3" aria-describedby="answer-help" placeholder="Type your reasoning, or record a short clip…"></textarea>
+            <p class="small" id="answer-help">Review your draft before sending. Leave out personal details.</p>
+            <div class="actions">
+              <button id="dictate" class="secondary" type="button" aria-describedby="voice-status">🎙 Record</button>
+              <button id="transcribe-clip" class="secondary" type="button" hidden>Transcribe clip</button>
+              <button id="discard-clip" class="text-button" type="button" hidden>Discard clip</button>
+              <button id="submit" class="primary" type="submit" disabled>Send trace</button>
+              <button id="reveal" class="secondary" type="button" disabled hidden>Show Solution</button>
+            </div>
+            <p id="voice-status" class="small" role="status" hidden></p>
+          </form>
+        </div>
+        <section class="checkpoints" id="checkpoints" aria-labelledby="checkpoint-title" tabindex="-1">
+          <h2 id="checkpoint-title">Five learning checkpoints</h2>
+          <p id="checkpoint-total" class="checkpoint-total" aria-live="polite">0 of 5 checked</p>
+          <progress id="checkpoint-progress" value="0" max="5" aria-label="Learning checkpoints completed"></progress>
+          <ol class="checkpoint-list">
+            <li><strong>Sorted input</strong><span>Why does Binary Search require sorted input?</span></li>
+            <li><strong>Midpoint</strong><span>How do you calculate the middle index?</span></li>
+            <li><strong>Discarding a half</strong><span>Why can you rule out one half of the range?</span></li>
+            <li><strong>Boundary updates</strong><span>When and how do you change low or high?</span></li>
+            <li><strong>Stopping</strong><span>Why does the search end when the target is found or the range becomes invalid?</span></li>
+          </ol>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

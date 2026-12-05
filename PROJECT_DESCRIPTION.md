@@ -1,0 +1,3 @@
+# Project description
+
+Teach, Don’t Tell helps beginners practise Binary Search by explaining the reasoning behind each comparison. The learner writes a trace while the sorted array and target stay visible. The application is designed to use Gemini to extract evidence and draft focused Socratic questions. A Node.js server checks the extracted facts against the exercise, controls turn and hint limits, and reveals the worked solution when the rules allow it. Each run ends with an understanding label, observed evidence, and one next step. The interface supports keyboard navigation and a compact mobile layout. Evaluation covers equivalent answers, unsafe instructions, and session reset.
